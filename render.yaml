@@ -1,0 +1,19 @@
+# Blueprint opcional: o serviço já foi criado no painel da Render com estas mesmas configurações.
+services:
+  - type: web
+    name: empresta-ai
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
