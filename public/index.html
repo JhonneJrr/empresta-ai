@@ -327,6 +327,9 @@ input,textarea,select{accent-color:#141414}
 #acorda h2{font-size:1.25rem;margin-bottom:8px}
 #acorda p{color:var(--cinza-1);font-size:.9rem}
 .sair{color:var(--cinza-1)}
+#btn-sair-topo{position:fixed;top:10px;right:12px;z-index:15;min-height:44px;min-width:84px;padding:0 20px;border:2px solid var(--tinta);border-radius:14px;background:var(--papel);color:var(--tinta);font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+#btn-sair-topo:active{background:var(--tinta);color:var(--papel)}
+body.sem-sessao #btn-sair-topo{display:none}
 
 /* ===== splash / transição de entrada (Motion) ===== */
 #splash{position:fixed;inset:0;z-index:250;background:var(--papel);display:none;flex-direction:column;justify-content:center;padding:32px 24px;overflow:hidden}
@@ -357,6 +360,7 @@ html.com-splash #splash{display:flex}
 
 <div id="app">
   <div class="brand">Empresta Aí</div>
+  <button type="button" id="btn-sair-topo" data-acao="sair" aria-label="Sair da conta">Sair</button>
 
   <!-- RD27 / RD46: controle de data simulada, sempre visível (enunciado da Etapa 2) -->
   <div class="dl" role="group" aria-label="Data simulada">
