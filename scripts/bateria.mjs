@@ -440,9 +440,12 @@ await t('demo: senha errada = 401 e e-mail da demo não pode ser cadastrado', as
 });
 await t('health', async () => { const r = await req(null, 'GET', '/health'); eq(r.s, 200); eq(r.c, { ok: true }); });
 
-await t('limite de tentativas no login (429 depois de muitas)', async () => {
-  let ultimo = 0; for (let i = 0; i < 45; i++) { const r = await req(null, 'POST', '/auth/login', { email: 'forca@bruta.com', senha: 'tentativa' + i }); ultimo = r.s; if (r.s === 429) break; }
+await t('limite de tentativas no login por IP+e-mail (429), sem afetar outros e-mails nem a demo', async () => {
+  let ultimo = 0; for (let i = 0; i < 15; i++) { const r = await req(null, 'POST', '/auth/login', { email: 'forca@bruta.com', senha: 'tentativa' + i }); ultimo = r.s; if (r.s === 429) break; }
   eq(ultimo, 429);
+  // outro e-mail do mesmo IP não é afetado, e a demo continua entrando
+  eq((await req(null, 'POST', '/auth/login', { email: A.email, senha: 'segredo123' })).s, 200);
+  eq((await req(null, 'POST', '/auth/login', { email: 'demo@empresta.ai', senha: 'demo1234' })).s, 200);
 });
 
 

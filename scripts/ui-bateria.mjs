@@ -32,7 +32,7 @@ const H = (p) => ({
   lista: () => p.evaluate(() => document.getElementById('lista').innerText.replace(/\s+/g, ' ')),
   toast: () => p.$eval('#toast', (e) => e.textContent),
   dlg: () => p.evaluate(() => (document.getElementById('dlg-fundo').hidden ? '' : document.getElementById('dlg-texto').innerText)),
-  clicar: async (sel) => { await p.waitForSelector(sel, { visible: true, timeout: 8000 }); await espera(300); await p.click(sel); await espera(500); },
+  clicar: async (sel) => { await p.waitForSelector(sel, { visible: true, timeout: 8000 }); await espera(300); await p.click(sel); await espera(Number(process.env.ESPERA_CLIQUE || 500)); },
   acao: async (nome) => { await H(p).clicar(`[data-acao="${nome}"]`); },
   reset: async () => {   // fecha ficha/formulário/diálogo abertos (no celular a folha cobre a navegação)
     for (let i = 0; i < 4; i++) {

@@ -41,7 +41,7 @@ export async function criarApp({ logger = false } = {}) {
     reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   });
   await app.register(jwt, { secret: process.env.JWT_SECRET, sign: { expiresIn: '30d' } });
-  await app.register(rateLimit, { global: false });
+  await app.register(rateLimit, { global: false, hook: 'preHandler' }); // preHandler: precisa do corpo (e-mail) para a chave do login
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof S.ErroNegocio) return reply.code(err.status).send(err.corpo);
@@ -53,6 +53,13 @@ export async function criarApp({ logger = false } = {}) {
   app.get('/api/health', async () => { await getPool().query('SELECT 1'); return { ok: true }; });
 
   // ---------- autenticação ----------
+  // Login: 10 tentativas por minuto para cada par IP + e-mail (freia força bruta sem punir quem divide o mesmo IP);
+  // a conta de demonstração tem a senha pública, então tem folga. Cadastro: 30 por minuto por IP.
+  const limiteLogin = { config: { rateLimit: {
+    max: (req) => (limpar(req.body?.email).toLowerCase() === S.DEMO.email ? 300 : 10),
+    timeWindow: '1 minute',
+    keyGenerator: (req) => `${req.ip}|${limpar(req.body?.email).toLowerCase()}`,
+  } } };
   const limite = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
   app.post('/api/auth/cadastro', limite, async (req, reply) => {
     const b = req.body || {}; const erros = {};
@@ -75,7 +82,7 @@ export async function criarApp({ logger = false } = {}) {
     if (!id) return reply.code(409).send({ erros: { email: 'Já existe uma conta com esse e-mail' } });
     return reply.code(201).send({ token: app.jwt.sign({ uid: String(id) }) });
   });
-  app.post('/api/auth/login', limite, async (req, reply) => {
+  app.post('/api/auth/login', limiteLogin, async (req, reply) => {
     const b = req.body || {}; const email = limpar(b.email).toLowerCase();
     if (email === S.DEMO.email) await S.renovarDemoSeVelha(email, await hashSenha(S.DEMO.senha)); // conta de demonstração sempre fresca
     const r = await getPool().query('SELECT id, senha_hash FROM usuarios WHERE email=$1', [email]);
