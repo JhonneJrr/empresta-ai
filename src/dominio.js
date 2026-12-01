@@ -10,6 +10,8 @@ export const CATEGORIAS = [ // RN06
   { nome: 'Outros', prazo: 14 },
 ];
 export const DESFECHOS = ['Sem ação', 'Reparo combinado', 'Reposição combinada', 'Resolvido']; // RN45
+export const FOTO_MAX_BYTES = 10 * 1024 * 1024; // RN04: até 10 MB
+export const FOTO_MAX_CHARS = Math.ceil(FOTO_MAX_BYTES / 3) * 4 + 64; // tamanho em base64
 export const MSG_FOTO = 'A foto deve ser JPG ou PNG de até 10 MB'; // RN04, RN74
 
 export const rank = (est) => ESTADOS.indexOf(est) + 1;
@@ -28,6 +30,8 @@ export const deDias = (n) => new Date(n * 86400000).toISOString().slice(0, 10);
 export const somarDias = (iso, n) => deDias(paraDias(iso) + n);
 export const diferencaDias = (a, b) => paraDias(a) - paraDias(b);
 export const dataValida = (t) => /^\d{4}-\d{2}-\d{2}$/.test(t || '') && deDias(paraDias(t)) === t;
+// datas aceitas do cliente (data simulada e "hoje"): evita anos absurdos que quebram as contas
+export const dataRazoavel = (t) => dataValida(t) && t >= '2000-01-01' && t <= '2100-12-31';
 export function hojeSaoPaulo() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
@@ -83,7 +87,7 @@ export function validarObjeto(d) {
 }
 export function validarFoto(foto, campo, erros) {
   if (foto === undefined || foto === null || foto === '') return null;
-  if (typeof foto !== 'string' || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(foto) || foto.length > 3_000_000) {
+  if (typeof foto !== 'string' || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(foto) || foto.length > FOTO_MAX_CHARS) {
     erros[campo === 'foto' ? 'foto_foto' : 'foto_' + campo] = MSG_FOTO;
     return null;
   }

@@ -2,7 +2,7 @@
 // com o usuário travado. Erros de regra viram ErroNegocio (422 com erros por campo, ou 409 com mensagem).
 import {
   ESTADOS, DESFECHOS, CATEGORIAS, rank, limpar, semAcento, inteiroEntre, somarDias, diferencaDias, dataValida,
-  emAberto, deveAtrasar, temDano, gerarAvisos, validarObjeto, validarAmigo, validarFoto, hojeSaoPaulo,
+  emAberto, deveAtrasar, temDano, gerarAvisos, validarObjeto, validarAmigo, validarFoto, hojeSaoPaulo, dataRazoavel,
 } from './dominio.js';
 import { transacao } from './db.js';
 
@@ -152,7 +152,10 @@ export async function inserirEmprestimo(c, u, o, a, saida, prevista, estadoSaida
 export async function criarEmprestimo(c, u, d) {
   const h = u.data_simulada, erros = {};
   const idO = Number(String(d.objetoId || '').replace(/^o/, '')), idA = Number(String(d.amigoId || '').replace(/^a/, ''));
-  if (!Number.isInteger(idO) || !Number.isInteger(idA)) conflito('Escolha o objeto e o amigo.');
+  if (!d.objetoId) erros.objeto = 'Informe o objeto';
+  if (!d.amigoId) erros.amigo = 'Informe o amigo';
+  if (Object.keys(erros).length) campos(erros);
+  if (!Number.isInteger(idO) || !Number.isInteger(idA)) naoEncontrado('Objeto ou amigo');
   const o = await getObjeto(c, u.id, idO), a = await getAmigo(c, u.id, idA);
   if (o.arquivado || o.estado_atual === 'Inutilizado' || !(await objetoDisponivel(c, o))) conflito('Este objeto não está disponível para empréstimo.'); // RN09
   if (a.bloqueado || a.arquivado || a.anonimizado) conflito('Este amigo não pode receber empréstimos.'); // RN14
@@ -293,11 +296,12 @@ export async function removerDados(c, u, id) { // HU13 / LGPD: RN63–RN66
 // ---------- data simulada, avisos, configuração ----------
 export async function mudarData(c, u, d) { // RD27, RD46
   let nova;
-  if (d.hoje !== undefined) { if (!dataValida(d.hoje)) campos({ hoje: 'Data inválida' }); nova = d.hoje; }
+  if (d.hoje !== undefined) { if (!dataRazoavel(d.hoje)) campos({ hoje: 'Data inválida' }); nova = d.hoje; }
   else {
     const k = Number(d.delta);
     if (!Number.isInteger(k) || Math.abs(k) > 3650) campos({ delta: 'Deslocamento inválido' });
     nova = somarDias(u.data_simulada, k);
+    if (!dataRazoavel(nova)) campos({ delta: 'A data simulada deve ficar entre 2000 e 2100' });
   }
   await c.query('UPDATE usuarios SET data_simulada=$2 WHERE id=$1', [u.id, nova]);
 }
@@ -345,7 +349,7 @@ export async function semear(c, u, base) {
   await c.query('UPDATE avisos SET lido = (data < $2) WHERE usuario_id=$1', [u.id, dia(-1)]);
 }
 export async function restaurarExemplo(c, u, d) {
-  const base = dataValida(d?.hoje) ? d.hoje : hojeSaoPaulo();
+  const base = dataRazoavel(d?.hoje) ? d.hoje : hojeSaoPaulo();
   await c.query('DELETE FROM avisos WHERE usuario_id=$1', [u.id]);
   await c.query('DELETE FROM emprestimos WHERE usuario_id=$1', [u.id]);
   await c.query('DELETE FROM objetos WHERE usuario_id=$1', [u.id]);

@@ -447,9 +447,9 @@ var token = null, ocupado = false, timerAcorda = null;
 function mostrarAcorda() { $('acorda').hidden = false; }
 function esconderAcorda() { clearTimeout(timerAcorda); $('acorda').hidden = true; }
 function api(metodo, url, corpo, semAcorda) {
-  var opc = { method: metodo, headers: { 'Content-Type': 'application/json' } };
+  var opc = { method: metodo, headers: {} };
   if (token) opc.headers.Authorization = 'Bearer ' + token;
-  if (corpo !== undefined) opc.body = JSON.stringify(corpo);
+  if (corpo !== undefined) { opc.headers['Content-Type'] = 'application/json'; opc.body = JSON.stringify(corpo); }
   if (!semAcorda) { clearTimeout(timerAcorda); timerAcorda = setTimeout(mostrarAcorda, 3500); }   // servidor gratuito dormindo
   return fetch('/api' + url, opc).then(function (r) {
     return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, dados: j }; });
@@ -485,7 +485,7 @@ function entrarNoApp(tokenNovo, exemplo) {
   token = tokenNovo; try { localStorage.setItem(CHAVE_TOKEN, token); } catch (e) { }
   $('auth').hidden = true;
   return api('GET', '/estado').then(function (res) {
-    if (!res.ok) { if (res.status === 401) sair(true); else aviso(res.dados.erro || 'Não foi possível carregar os dados.'); return; }
+    if (!res.ok) { if (res.status === 401) sair(true); else mostrarAuth(res.dados.erro || 'Não foi possível carregar os dados. Tente de novo.'); return; }
     estado = res.dados.estado;
     ui.tela = 'emprestimos'; ui.filtro = 'padrao'; ui.sel = null; ui.form = null;
     renderTudo(true);

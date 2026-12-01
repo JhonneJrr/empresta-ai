@@ -187,3 +187,26 @@ test('conta de demonstração: login cria os dados fictícios', { skip: pulo }, 
   const c = await app.inject({ method: 'POST', url: '/api/auth/cadastro', payload: { nome: 'X', email: 'demo@empresta.ai', senha: 'qualquer1' } });
   assert.equal(c.statusCode, 409);
 });
+
+test('regressões: corpo vazio com content-type json, prefixo de id, limites de data e foto', { skip: pulo }, async () => {
+  const U = await app.inject({ method: 'POST', url: '/api/auth/cadastro', payload: { nome: 'Reg', email: `reg-${Date.now()}@exemplo.test`, senha: 'segredo123', hoje: HOJE } });
+  const h = { authorization: 'Bearer ' + JSON.parse(U.body).token, 'content-type': 'application/json' };
+  try {
+    let r = await app.inject({ method: 'POST', url: '/api/objetos', headers: h, payload: { nome: 'X', categoria: 'Jogos', estado: 'Bom' } });
+    const id = JSON.parse(r.body).id;
+    r = await app.inject({ method: 'POST', url: `/api/objetos/${id}/arquivar`, headers: h }); // sem corpo
+    assert.equal(r.statusCode, 200);
+    r = await app.inject({ method: 'DELETE', url: `/api/objetos/${id}`, headers: h });
+    assert.equal(r.statusCode, 200);
+    r = await app.inject({ method: 'POST', url: '/api/emprestimos/o1/perda', headers: h });
+    assert.equal(r.statusCode, 404);
+    r = await app.inject({ method: 'PUT', url: '/api/data', headers: h, payload: { hoje: '9999-12-31' } });
+    assert.equal(r.statusCode, 422);
+    r = await app.inject({ method: 'POST', url: '/api/objetos', headers: h, payload: { nome: 'F', categoria: 'Jogos', estado: 'Bom', foto: 'data:image/png;base64,' + 'A'.repeat(15_000_000) } });
+    assert.ok(r.statusCode === 422 || r.statusCode === 413);
+    r = await app.inject({ method: 'GET', url: '/' });
+    assert.equal(r.headers['x-content-type-options'], 'nosniff');
+  } finally {
+    await getPool().query("DELETE FROM usuarios WHERE email LIKE 'reg-%@exemplo.test'");
+  }
+});
