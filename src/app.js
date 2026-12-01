@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
+import compress from '@fastify/compress';
 import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,7 @@ export async function criarApp({ logger = false } = {}) {
     reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   });
   await app.register(jwt, { secret: process.env.JWT_SECRET, sign: { expiresIn: '30d' } });
+  await app.register(compress, { global: true, threshold: 1024 }); // gzip/br: o HTML e o Motion carregam bem mais rápido no celular
   await app.register(rateLimit, { global: false, hook: 'preHandler' }); // preHandler: precisa do corpo (e-mail) para a chave do login
 
   app.setErrorHandler((err, req, reply) => {

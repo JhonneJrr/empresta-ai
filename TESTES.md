@@ -28,3 +28,9 @@ layout 360×640, 390×844, 768×1024, 1280×800 (sem rolagem horizontal, botões
 Resultado em produção após correções: API 54/54, interface 31/31.
 
 ## Bloco 3 — Cold start real (Render dormindo) — ver abaixo
+
+## Fase 3 — Entrada animada (Motion) + pré-carga (01/12/2026)
+
+- Implementado: splash/esqueleto animado, transição pós-login, animação da tela de entrada, ping antecipado no `<head>`, preload do Motion e das fontes, gzip/br, respeito a `prefers-reduced-motion`.
+- Testes novos na bateria de UI: tela de entrada imediata com servidor dormindo (502 simulado), pré-carga (health antes, Motion 1x, sem erros de console/CSP), splash no primeiro quadro quando logado, splash visível enquanto `/estado` demora, transição pós-login, movimento reduzido (0 animações rodando).
+- Ajuste de testes: esperar o fim do splash antes de interagir. Ajuste de produto: o splash deixa de capturar toques durante a saída.

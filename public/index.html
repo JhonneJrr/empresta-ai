@@ -52,6 +52,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Empresta Aí</title>
 <!-- RD03 / RD38: fontes por CDN; sem internet cai para a fonte do sistema -->
+<!-- Antes de qualquer coisa: acorda o servidor (e o banco) e já guarda o resultado; nada aqui depende de conta -->
+<script>
+(function () {
+  var tokenGuardado = null; try { tokenGuardado = localStorage.getItem('empresta-ai:token'); } catch (e) { }
+  if (tokenGuardado) document.documentElement.classList.add('com-splash');   // logado: mostra o splash já no primeiro quadro
+  window.__servidorOk = false;
+  window.__servidor = new Promise(function (resolver) {
+    var tentativas = 0;
+    (function tentar() {
+      fetch('/api/health', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; window.__servidorOk = true; resolver(true); })
+        .catch(function () { if (++tentativas > 40) resolver(false); else setTimeout(tentar, 3000); });
+    })();
+  });
+})();
+</script>
+<link rel="preload" href="/vendor/motion.js" as="script">
+<link rel="preload" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&family=Manrope:wght@400;600&display=swap" as="style" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&family=Manrope:wght@400;600&display=swap" rel="stylesheet">
@@ -310,6 +327,17 @@ input,textarea,select{accent-color:#141414}
 #acorda h2{font-size:1.25rem;margin-bottom:8px}
 #acorda p{color:var(--cinza-1);font-size:.9rem}
 .sair{color:var(--cinza-1)}
+
+/* ===== splash / transição de entrada (Motion) ===== */
+#splash{position:fixed;inset:0;z-index:250;background:var(--papel);display:none;flex-direction:column;justify-content:center;padding:32px 24px;overflow:hidden}
+html.com-splash #splash{display:flex}
+#splash .sp-in{width:100%;max-width:420px;margin:0 auto}
+#splash .sp-marca{font-size:2rem;font-weight:600;letter-spacing:-.03em;margin-bottom:28px}
+#splash .sk{border:1px solid var(--cinza-3);border-radius:16px;padding:16px;margin-bottom:12px;display:flex;flex-direction:column;gap:10px}
+#splash .sk i{display:block;height:14px;border-radius:7px;background:var(--cinza-3)}
+#splash .sk i:first-child{width:55%;height:18px}
+#splash .sk i:last-child{width:35%}
+#auth .caixa>*{will-change:transform,opacity}
 </style>
 </head>
 <body>
@@ -373,17 +401,21 @@ input,textarea,select{accent-color:#141414}
       <div class="campo"><label for="a-senha">Senha</label><input id="a-senha" type="password" autocomplete="current-password"></div>
       <label class="marca" id="c-exemplo" hidden><input type="checkbox" id="a-exemplo" checked> Começar com dados de exemplo</label>
       <p class="erro-geral" id="a-erro" role="alert" hidden></p>
+      <p class="ajuda-servidor" id="a-status" role="status" style="font-size:.8125rem;color:var(--cinza-1);margin:0 0 12px" hidden>Preparando o servidor…</p>
       <button type="submit" class="btn" id="a-enviar" style="width:100%">Entrar</button>
     </form>
     <p class="ou">ou, para conhecer o app</p>
     <button type="button" class="btn o demo" id="a-demo" style="width:100%">Entrar na conta de demonstração</button>
   </div>
 </div>
+<div id="splash" aria-hidden="true"><div class="sp-in"><div class="sp-marca" id="sp-marca">Empresta Aí</div>
+  <div class="sk"><i></i><i></i></div><div class="sk"><i></i><i></i></div><div class="sk"><i></i><i></i></div></div></div>
 <div id="acorda" hidden><div class="in"><div class="roda" aria-hidden="true"></div><h2>Acordando o servidor…</h2><p>O servidor gratuito dorme quando fica parado. Pode levar até um minuto na primeira vez; é só esperar.</p></div></div>
 <div id="dlg-fundo" hidden><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg-texto"><p id="dlg-texto"></p><div class="botoes" id="dlg-botoes"></div></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>O Empresta Aí precisa de JavaScript.</noscript>
 
+<script src="/vendor/motion.js"></script>
 <script>
 'use strict';
 /* ====================================================================
@@ -472,24 +504,29 @@ function enviar(metodo, url, corpo) {
     return null;
   });
 }
-function acordarServidor() {   // espera o servidor (e o banco) responderem, até ~2 minutos
-  return new Promise(function (resolver) {
-    var tentativas = 0, mostrar = setTimeout(mostrarAcorda, 1200);
-    (function tentar() {
-      fetch('/api/health').then(function (r) { if (!r.ok) throw 0; clearTimeout(mostrar); esconderAcorda(); resolver(true); })
-        .catch(function () { if (++tentativas > 40) { clearTimeout(mostrar); esconderAcorda(); resolver(false); } else setTimeout(tentar, 3000); });
-    })();
-  });
+// O ping começou no <head>; aqui só esperamos o resultado (e avisamos se demorar, servidor gratuito dormindo)
+function esperarServidor() {
+  if (window.__servidorOk) return Promise.resolve(true);
+  var mostrar = setTimeout(mostrarAcorda, 1200);
+  return window.__servidor.then(function (ok) { clearTimeout(mostrar); esconderAcorda(); return ok; });
 }
-function entrarNoApp(tokenNovo, exemplo) {
+function entrarNoApp(tokenNovo) {
   token = tokenNovo; try { localStorage.setItem(CHAVE_TOKEN, token); } catch (e) { }
-  $('auth').hidden = true;
-  return api('GET', '/estado').then(function (res) {
-    if (!res.ok) { if (res.status === 401) sair(true); else mostrarAuth(res.dados.erro || 'Não foi possível carregar os dados. Tente de novo.'); return; }
-    estado = res.dados.estado;
-    ui.tela = 'emprestimos'; ui.filtro = 'padrao'; ui.sel = null; ui.form = null;
-    renderTudo(true);
-  });
+  var auth = $('auth');
+  var saiAuth = auth.hidden ? Promise.resolve() : mover(auth, { opacity: [1, 0] }, { duration: 0.25, ease: 'easeOut' });
+  return saiAuth.then(function () { auth.hidden = true; auth.style.opacity = ''; mostrarSplash(); })
+    .then(function () { return esperarServidor(); })
+    .then(function () { return Promise.all([api('GET', '/estado'), pausa(reduzido() ? 0 : 900)]); })   // o splash fica o bastante para não piscar
+    .then(function (r) {
+      var res = r[0];
+      if (!res.ok) {
+        return esconderSplash().then(function () { if (res.status === 401) sair(true); else mostrarAuth(res.dados.erro || 'Não foi possível carregar os dados. Tente de novo.'); });
+      }
+      estado = res.dados.estado;
+      ui.tela = 'emprestimos'; ui.filtro = 'padrao'; ui.sel = null; ui.form = null;
+      renderTudo(true);
+      return esconderSplash();
+    });
 }
 function sair(expirou) {
   token = null; estado = null; try { localStorage.removeItem(CHAVE_TOKEN); } catch (e) { }
@@ -500,6 +537,8 @@ var modoAuth = 'entrar';
 function mostrarAuth(msg) {
   $('auth').hidden = false; trocarAba('entrar'); $('a-senha').value = '';
   var e = $('a-erro'); e.textContent = msg || ''; e.hidden = !msg;
+  animarEntradaAuth();
+  if (!window.__servidorOk) { $('a-status').hidden = false; window.__servidor.then(function () { $('a-status').hidden = true; }); }
 }
 function trocarAba(modo) {
   modoAuth = modo;
@@ -513,7 +552,7 @@ function trocarAba(modo) {
 function autenticar(caminho, corpo) {
   var btn = $('a-enviar'); btn.disabled = true;
   var e = $('a-erro');
-  return api('POST', caminho, corpo).then(function (res) {
+  return esperarServidor().then(function () { return api('POST', caminho, corpo); }).then(function (res) {
     btn.disabled = false;
     if (res.ok) return entrarNoApp(res.dados.token);
     var msg = res.dados.erro || (res.dados.erros && Object.keys(res.dados.erros).map(function (k) { return res.dados.erros[k]; }).join('. ')) || 'Algo deu errado. Tente de novo.';
@@ -529,6 +568,46 @@ $('auth-form').addEventListener('submit', function (ev) {
   autenticar(modoAuth === 'criar' ? '/auth/cadastro' : '/auth/login', corpo);
 });
 $('a-demo').addEventListener('click', function () { autenticar('/auth/login', { email: 'demo@empresta.ai', senha: 'demo1234' }); });
+
+// ---------- animação (biblioteca Motion; sem ela, ou com "reduzir movimento", tudo aparece direto) ----------
+function mover(alvo, quadros, opcoes) {
+  var els = typeof alvo === 'string' ? Array.prototype.slice.call(document.querySelectorAll(alvo)) : (alvo.length !== undefined ? Array.prototype.slice.call(alvo) : [alvo]);
+  if (!els.length) return Promise.resolve();
+  if (!window.Motion || reduzido()) {   // RD36: movimento reduzido = estado final direto
+    els.forEach(function (el) { Object.keys(quadros).forEach(function (k) { var v = quadros[k]; el.style[k] = Array.isArray(v) ? v[v.length - 1] : v; }); });
+    return Promise.resolve();
+  }
+  try { return Promise.resolve(window.Motion.animate(els, quadros, opcoes || {})); } catch (e) { return Promise.resolve(); }
+}
+var EASE = [0.16, 1, 0.3, 1];   // a mesma curva única do CSS (RD35)
+function pausa(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+var pulsoSplash = null;
+function mostrarSplash() {
+  document.documentElement.classList.add('com-splash');
+  mover('#sp-marca', { opacity: [0, 1], transform: ['translateY(8px)', 'translateY(0px)'] }, { duration: 0.5, ease: EASE });
+  var cartoes = document.querySelectorAll('#splash .sk');
+  mover(cartoes, { opacity: [0, 1], transform: ['translateY(14px)', 'translateY(0px)'] }, { duration: 0.5, ease: EASE, delay: window.Motion ? window.Motion.stagger(0.08, { startDelay: 0.12 }) : 0 });
+  if (window.Motion && !reduzido()) {   // pulso suave enquanto os dados chegam
+    try { pulsoSplash = window.Motion.animate(cartoes, { opacity: [1, 0.55] }, { duration: 0.9, repeat: Infinity, repeatType: 'reverse', ease: 'easeInOut', delay: window.Motion.stagger(0.15, { startDelay: 0.7 }) }); } catch (e) { }
+  }
+}
+function esconderSplash() {   // o app entra suave por baixo enquanto o splash some
+  var sp = $('splash');
+  var app = $('app');
+  if (!document.documentElement.classList.contains('com-splash')) return Promise.resolve();
+  app.style.opacity = '0'; sp.style.pointerEvents = 'none';   // durante a saída o toque já vai para o app
+  var fim = function () {
+    if (pulsoSplash) { try { pulsoSplash.stop(); } catch (e) { } pulsoSplash = null; }
+    document.documentElement.classList.remove('com-splash'); sp.style.opacity = ''; sp.style.pointerEvents = '';
+  };
+  var saida = mover(sp, { opacity: [1, 0] }, { duration: 0.4, ease: 'easeOut' });
+  var entrada = mover(app, { opacity: [0, 1], transform: ['translateY(10px)', 'translateY(0px)'] }, { duration: 0.55, ease: EASE });
+  return Promise.all([saida, entrada]).then(function () { fim(); app.style.opacity = ''; app.style.transform = ''; });
+}
+function animarEntradaAuth() {
+  var itens = document.querySelectorAll('#auth .caixa > *');
+  mover(itens, { opacity: [0, 1], transform: ['translateY(12px)', 'translateY(0px)'] }, { duration: 0.5, ease: EASE, delay: window.Motion ? window.Motion.stagger(0.06) : 0 });
+}
 
 // ---------- consultas ----------
 function buscar(lista, id) { for (var i = 0; i < lista.length; i++) { if (lista[i].id === id) return lista[i]; } return null; }
@@ -1744,10 +1823,8 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajustarPic
 // ---------- início ----------
 (function iniciar() {
   var guardado = null; try { guardado = localStorage.getItem(CHAVE_TOKEN); } catch (e) { }
-  acordarServidor().then(function (ok) {
-    if (!ok) { mostrarAuth('Não consegui falar com o servidor. Recarregue a página em instantes.'); return; }
-    if (guardado) entrarNoApp(guardado); else mostrarAuth('');
-  });
+  if (guardado) entrarNoApp(guardado);   // já logado: splash animado enquanto os dados chegam
+  else mostrarAuth('');                                          // a tela de entrada aparece na hora; o servidor acorda por trás
 })();
 </script>
 </body>

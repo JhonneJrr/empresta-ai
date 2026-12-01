@@ -57,3 +57,11 @@ O banco é um projeto Neon exclusivo do Empresta Aí.
 
 Itens com devolução parcial, reaparecimento de objeto perdido, sugestão automática de bloqueio, backup em arquivo, notificações push reais
 (os avisos aparecem na tela Avisos), recuperação de senha por e-mail.
+
+## Entrada animada e pré-carga (Motion)
+
+- `public/vendor/motion.js` é a biblioteca [Motion](https://motion.dev) empacotada (só `animate` e `stagger`). Para regerar: `npm run build:motion` (o arquivo gerado é versionado, o Render não precisa buildar nada).
+- **Antes do login:** o `<head>` já dispara o ping em `/api/health` (com novas tentativas a cada 3 s) para acordar o servidor/banco do plano gratuito, faz `preload` do Motion e da folha de fontes. A tela de entrada aparece na hora, com a linha "Preparando o servidor…"; entrar espera o ping terminar.
+- **Depois do login (ou ao reabrir logado):** a tela de entrada some, um splash com esqueleto animado cobre o carregamento do `/estado` (mínimo ~0,9 s para não piscar) e o app entra por baixo com fade/deslize.
+- **`prefers-reduced-motion`:** sem animações; os estados finais são aplicados direto.
+- As respostas passam por gzip/brotli (`@fastify/compress`).

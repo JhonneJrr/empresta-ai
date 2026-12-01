@@ -65,7 +65,7 @@ const H = (p) => ({
 async function entrarDemo(p) {
   await p.goto(base + '/', { waitUntil: 'networkidle0', timeout: 120000 });
   await p.click('#a-demo');
-  await p.waitForFunction(() => document.querySelector('#lista .pass'), { timeout: 30000 });
+  await p.waitForFunction(() => document.querySelector('#lista .pass') && !document.documentElement.classList.contains('com-splash'), { timeout: 30000 });
   await espera(500);
 }
 async function cadastrar(p, nome, email, exemplo = false) {
@@ -73,7 +73,7 @@ async function cadastrar(p, nome, email, exemplo = false) {
   await p.click('#aba-criar'); await espera(200);
   await p.type('#a-nome', nome); await p.type('#a-email', email); await p.type('#a-senha', 'senha123');
   const marcado = await p.$eval('#a-exemplo', (e) => e.checked); if (marcado !== exemplo) await p.click('#a-exemplo');
-  await p.click('#a-enviar'); await p.waitForFunction(() => document.getElementById('auth').hidden, { timeout: 30000 }); await espera(800);
+  await p.click('#a-enviar'); await p.waitForFunction(() => document.getElementById('auth').hidden, { timeout: 30000 }); await p.waitForFunction(() => document.querySelector('#lista') && !document.documentElement.classList.contains('com-splash'), { timeout: 30000 }); await espera(800);
 }
 const email = (x) => `ui-${x}-${Date.now()}@exemplo.test`;
 
@@ -100,7 +100,7 @@ await t('token inválido guardado: volta para a entrada com aviso de sessão exp
   const p = await nova();
   await p.goto(base + '/', { waitUntil: 'networkidle0', timeout: 120000 });
   await p.evaluate(() => localStorage.setItem('empresta-ai:token', 'lixo.lixo.lixo'));
-  await p.reload({ waitUntil: 'networkidle0' }); await espera(1500);
+  await p.reload({ waitUntil: 'networkidle0' }); await p.waitForFunction(() => !document.getElementById('auth').hidden, { timeout: 15000 }); await espera(300);
   ok(await p.$eval('#auth', (e) => !e.hidden), 'auth visível'); tem(await p.$eval('#a-erro', (e) => e.textContent), 'sessão expirou');
   ok(!(await p.evaluate(() => localStorage.getItem('empresta-ai:token'))), 'token apagado');
 });
@@ -108,7 +108,7 @@ await t('demo: entra, mostra 8 empréstimos (5 fora, 2 atrasados), sessão sobre
   const p = await nova(); const h = H(p);
   await entrarDemo(p);
   tem(await h.lista(), '5 fora · 2 atrasados'); tem(await h.lista(), 'Barraca Nautika'); tem(await h.lista(), '31 dias de atraso'); tem(await h.lista(), 'Em tolerância');
-  await p.reload({ waitUntil: 'networkidle0' }); await p.waitForFunction(() => document.querySelector('#lista .pass'), { timeout: 30000 });
+  await p.reload({ waitUntil: 'networkidle0' }); await p.waitForFunction(() => document.querySelector('#lista .pass') && !document.documentElement.classList.contains('com-splash'), { timeout: 30000 });
   ok(await p.$eval('#auth', (e) => e.hidden), 'continua logado');
   await h.nav('avisos'); await h.acao('sair'); ok(await p.$eval('#auth', (e) => !e.hidden), 'auth após sair');
   ok(!(await p.evaluate(() => localStorage.getItem('empresta-ai:token'))), 'token removido');
@@ -120,21 +120,72 @@ await t('privacidade: após sair, nada do usuário anterior aparece para o próx
   await entrarDemo(p); await h.nav('avisos'); await h.acao('sair');
   await p.click('#aba-criar'); await p.type('#a-nome', 'Novo'); await p.type('#a-email', email('priv')); await p.type('#a-senha', 'senha123');
   const marcado = await p.$eval('#a-exemplo', (e) => e.checked); if (marcado) await p.click('#a-exemplo');
-  await p.click('#a-enviar'); await p.waitForFunction(() => document.getElementById('auth').hidden); await espera(1200);
+  await p.click('#a-enviar'); await p.waitForFunction(() => document.getElementById('auth').hidden); await p.waitForFunction(() => !document.documentElement.classList.contains('com-splash'), { timeout: 30000 }); await espera(800);
   const corpo = await h.corpo(); ok(!corpo.includes('Barraca Nautika') && !corpo.includes('Pedro Lima'), 'vazou dado da demo: ' + corpo.slice(0, 200));
   tem(corpo, '0 fora');
 });
 
 // ================== cold start ==================
-await t('cold start: servidor indisponível mostra "Acordando o servidor…" e entra quando volta', async () => {
+await t('cold start: tela de entrada aparece na hora; entrar com servidor dormindo mostra "Acordando o servidor…" e conclui', async () => {
   const p = await nova(); let n = 0;
   await p.setRequestInterception(true);
   p.on('request', (r) => { if (r.url().endsWith('/api/health') && n++ < 3) r.respond({ status: 502, body: 'bad gateway' }); else r.continue(); });
-  const ini = Date.now(); await p.goto(base + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await p.goto(base + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await p.waitForFunction(() => !document.getElementById('auth').hidden, { timeout: 5000 });
+  tem(await p.$eval('#a-status', (e) => e.textContent), 'Preparando o servidor');
+  await p.click('#a-demo');
   await p.waitForFunction(() => !document.getElementById('acorda').hidden, { timeout: 8000 });
   tem(await p.$eval('#acorda', (e) => e.innerText), 'Acordando o servidor');
-  await p.waitForFunction(() => document.getElementById('acorda').hidden && !document.getElementById('auth').hidden, { timeout: 30000 });
+  await p.waitForFunction(() => document.querySelector('#lista .pass') && !document.documentElement.classList.contains('com-splash'), { timeout: 40000 });
   ok(n >= 4, 'tentou de novo ' + n);
+});
+await t('pré-carga: /api/health sai antes do resto, Motion carrega uma vez e fica disponível', async () => {
+  const p = await nova(); const urls = [];
+  p.on('request', (r) => urls.push(r.url().replace(base, '')));
+  await p.goto(base + '/', { waitUntil: 'networkidle0', timeout: 120000 });
+  const iHealth = urls.findIndex((u) => u === '/api/health'), iMotion = urls.findIndex((u) => u === '/vendor/motion.js');
+  ok(iHealth >= 0 && iMotion >= 0, 'pedidos ' + urls.join(','));
+  ok(urls.filter((u) => u === '/vendor/motion.js').length === 1, 'motion pedido mais de uma vez');
+  ok(urls.filter((u) => u === '/api/health').length === 1, 'health pedido mais de uma vez (servidor já estava de pé)');
+  ok(await p.evaluate(() => typeof window.Motion?.animate === 'function' && window.__servidorOk === true), 'Motion/ping');
+  ok(p.problemas.length === 0, p.problemas.join('|'));
+});
+await t('splash: logado, o primeiro quadro já é o splash; some com transição e o app entra', async () => {
+  const p = await nova(); const h = H(p);
+  await entrarDemo(p);
+  await p.setRequestInterception(true);
+  p.on('request', async (r) => { if (r.url().endsWith('/api/estado')) { await espera(2500); r.continue(); } else r.continue(); });
+  await p.reload({ waitUntil: 'domcontentloaded' });
+  const cedo = await p.evaluate(() => ({ cls: document.documentElement.classList.contains('com-splash'), disp: getComputedStyle(document.getElementById('splash')).display }));
+  ok(cedo.cls && cedo.disp === 'flex', 'splash no primeiro quadro ' + JSON.stringify(cedo));
+  await espera(1500);
+  ok(await p.evaluate(() => document.documentElement.classList.contains('com-splash')), 'splash segue enquanto os dados não chegam');
+  ok(await p.evaluate(() => document.getAnimations().length > 0), 'há animação rodando (pulso do Motion)');
+  await p.waitForFunction(() => document.querySelector('#lista .pass') && !document.documentElement.classList.contains('com-splash'), { timeout: 20000 });
+  await p.waitForFunction(() => !document.documentElement.classList.contains('com-splash'), { timeout: 5000 });
+  const fim = await p.evaluate(() => ({ op: getComputedStyle(document.getElementById('app')).opacity, anim: document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest?.('#splash')).length }));
+  ok(fim.op === '1' && fim.anim === 0, 'estado final ' + JSON.stringify(fim));
+  ok(p.problemas.length === 0, p.problemas.join('|'));
+});
+await t('movimento reduzido: sem animações do splash/entrada; ainda entra normalmente', async () => {
+  const p = await nova(); const h = H(p);
+  await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await p.goto(base + '/', { waitUntil: 'networkidle0', timeout: 120000 });
+  await p.click('#a-demo');
+  const ini = Date.now();
+  await p.waitForFunction(() => document.querySelector('#lista .pass') && !document.documentElement.classList.contains('com-splash'), { timeout: 30000 });
+  const n = await p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+  ok(n === 0, 'animações rodando com movimento reduzido: ' + n);
+  ok(await p.evaluate(() => getComputedStyle(document.getElementById('app')).opacity === '1'), 'app visível');
+});
+await t('transição após login: tela de entrada some e o splash aparece antes da lista', async () => {
+  const p = await nova();
+  await p.goto(base + '/', { waitUntil: 'networkidle0', timeout: 120000 });
+  await p.setRequestInterception(true);
+  p.on('request', async (r) => { if (r.url().endsWith('/api/estado')) { await espera(1800); r.continue(); } else r.continue(); });
+  await p.click('#a-demo');
+  await p.waitForFunction(() => document.documentElement.classList.contains('com-splash') && document.getElementById('auth').hidden, { timeout: 8000 });
+  await p.waitForFunction(() => document.querySelector('#lista .pass') && !document.documentElement.classList.contains('com-splash'), { timeout: 30000 });
 });
 await t('requisição lenta (>3,5 s) mostra o aviso de servidor acordando e some ao terminar', async () => {
   const p = await nova(); const h = H(p);
@@ -224,7 +275,7 @@ await t('data simulada: +7, +7 (atrasa), −1, Hoje; avisos aparecem e o contado
 await t('negadas: liga/desliga a faixa e o estado persiste no servidor', async () => {
   await f.nav('avisos'); await f.acao('negadas'); await espera(500);
   await f.nav('emprestimos'); tem(await f.lista(), 'Avisos desligados');
-  await fluxo.reload({ waitUntil: 'networkidle0' }); await fluxo.waitForFunction(() => document.querySelector('#lista .hd'), { timeout: 30000 }); tem(await f.lista(), 'Avisos desligados');
+  await fluxo.reload({ waitUntil: 'networkidle0' }); await fluxo.waitForFunction(() => document.querySelector('#lista .hd') && !document.documentElement.classList.contains('com-splash'), { timeout: 30000 }); tem(await f.lista(), 'Avisos desligados');
   await f.nav('avisos'); await f.acao('negadas'); await espera(400);
 });
 await t('devolução com dano: exige desfecho; trocar desfecho; contestação; dano aparece no passe', async () => {
